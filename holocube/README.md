@@ -18,8 +18,8 @@ Try it with no hardware: `python3 preview.py`, then open `preview.gif`.
 | 1 | Raspberry Pi 4 with SD card and its own USB-C supply | Not a Pi 5: these settings are for the Pi 4 |
 | 1 | Adafruit RGB Matrix HAT | Needs a little soldering |
 | 1 | BNO085 motion sensor board | |
-| 1 | 5 V 20 A power supply, **enclosed and safety certified** | No open-frame supplies with bare mains terminals |
-| 1 | Fused 5 V distribution block, and thick wire | One power lead per panel |
+| 1 | [5 V 10 A power supply](https://www.electromaker.io/shop/product/5v-10a-switching-power-supply) (Adafruit 658), sealed | No open-frame supplies with bare mains terminals |
+| 1 | 6-way blade fuse block with negative bus, 3 A fuses, thick wire | One fused power lead per panel |
 | 5 + 1 | HUB75 ribbon cables | Usually come with the panels |
 | 1 | Webcam and a laptop | For eye and hand tracking |
 | 1 | `frame.scad`, 3D printed | 196 mm cube, 220 mm bed, supports |
@@ -35,8 +35,9 @@ Rough total: US$300–550. Panels are most of it, about US$26–60 each.
    other sellers, check the panel's datasheet (8 or 16).
 2. HAT output to panel 1 `IN`, panel 1 `OUT` to panel 2 `IN`, and so on, in the
    order front, right, back, left, top, bottom.
-3. Run power from the distribution block to **each** panel. Do not feed the
-   panels through the HAT.
+3. Cut the round plug off the 10 A supply's low-voltage cable, check which
+   wire is + with a multimeter, and connect it to the fuse block. Run power from
+   the block to **each** panel. Do not feed the panels through the HAT.
 4. Sensor to HAT: `VIN`→3V, `GND`→GND, `SDA`→SDA, `SCL`→SCL. Fix it firmly,
    flat, with its X arrow to the right and Y arrow toward the back.
 
@@ -49,9 +50,9 @@ Rough total: US$300–550. Panels are most of it, about US$26–60 each.
 3. Stick each panel onto its ledge with foam tape. Leave the last one loose
    until everything works.
 
-A full-white cube could draw 24 A. `run.py` caps brightness at 40%, and line
-drawings use far less. Don't raise the cap without a bigger supply and more
-airflow.
+A full-white cube could draw 24 A. `run.py` caps brightness at 40% (just under
+10 A), and line drawings use far less. Don't raise the cap without a bigger
+supply and more airflow.
 
 ## Software on the Pi
 
