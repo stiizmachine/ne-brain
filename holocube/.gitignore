@@ -1,0 +1,4 @@
+__pycache__/
+*.tflite
+*.task
+preview.png
