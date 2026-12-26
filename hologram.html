@@ -1,0 +1,409 @@
+<title>Holo Table</title>
+<meta charset="utf-8">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600&family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+/* Layout: the stage on top at full width, one strip of controls under it, build notes at the bottom. Single dark look by design. */
+:root {
+  --bg: #07080a;
+  --panel: #101316;
+  --line: #222a30;
+  --fg: #e6ecee;
+  --muted: #85929a;
+  --accent: #ff2236;
+  --display: "Chakra Petch", "Trebuchet MS", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+[hidden] { display: none !important; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--mono); font-size: 13px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 18px 28px;
+}
+.wrap { max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+h1 { font-family: var(--display); font-weight: 600; font-size: clamp(30px, 4.6vw, 44px); margin: 0; line-height: 1; }
+h1 span { color: var(--accent); }
+.sub { color: var(--muted); margin: 0; }
+.stage { position: relative; display: flex; justify-content: center; background: #000; border-radius: 6px; box-shadow: 0 0 0 1px var(--line); }
+canvas#v { display: block; width: 100%; height: min(72vh, 680px); touch-action: none; cursor: grab; }
+canvas#v:active { cursor: grabbing; }
+.stage:fullscreen canvas#v { height: 100vh; }
+video { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.controls { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: flex-end; }
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.lbl { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+select { background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; font: inherit; padding: 9px 10px; }
+button, .file {
+  font: inherit; font-weight: 700; font-size: 12px; letter-spacing: .08em; text-transform: uppercase;
+  padding: 10px 14px; border-radius: 4px; border: 1px solid var(--line); background: var(--panel); color: var(--fg);
+  cursor: pointer; display: inline-flex; align-items: center; position: relative;
+}
+button:hover, .file:hover { border-color: var(--muted); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #07080a; }
+.file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.file:focus-within, button:focus-visible, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.now { color: var(--muted); font-size: 12px; margin: 0; overflow-wrap: anywhere; }
+.now b { color: var(--fg); font-weight: 400; }
+.credits { color: var(--muted); font-size: 11px; line-height: 1.7; margin: 0; max-width: 90ch; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Holo <span>Table</span></h1>
+    <p class="sub">A 3D hologram you grab and turn with your bare hands.</p>
+  </header>
+
+  <div class="stage" id="stage">
+    <canvas id="v" aria-label="Hologram. Drag or use arrow keys to turn it, plus and minus to zoom." tabindex="0"></canvas>
+    <video id="cam" playsinline muted></video>
+  </div>
+
+  <div class="controls">
+    <button class="primary" id="hands">Start hand control</button>
+    <div class="field">
+      <label class="lbl" for="model">Model</label>
+      <select id="model">
+        <option value="globe">Globe</option>
+        <option value="core">Energy core</option>
+        <option value="helix">DNA helix</option>
+      </select>
+    </div>
+    <div class="field">
+      <label class="lbl" for="view">Display</label>
+      <select id="view">
+        <option value="screen">Screen</option>
+        <option value="pyramid">Pyramid (4 views)</option>
+        <option value="flipped">Pyramid, flipped</option>
+      </select>
+    </div>
+    <div class="field">
+      <label class="lbl" for="color">Light</label>
+      <select id="color">
+        <option value="80,220,255">Cyan</option>
+        <option value="255,70,90">Red</option>
+        <option value="180,110,255">Purple</option>
+      </select>
+    </div>
+    <label class="file" for="obj">Load .obj<input type="file" id="obj" accept=".obj"></label>
+    <button id="reset">Reset</button>
+    <button id="full">Fullscreen</button>
+  </div>
+  <p class="now" id="now" role="status">Hands: <b>off</b>. Drag to turn, scroll or pinch to zoom.</p>
+  <p class="credits">Gestures: pinch thumb and finger, then move, to turn. Pinch with both hands and pull apart to zoom, twist to roll. Hold one fist for a second for the next model.<br>
+    To make it float: choose Pyramid, lay a phone or tablet flat, and stand a four-sided clear plastic pyramid (45° sides) in the middle, narrow end down. Dim the room. If the images look upside down, choose Pyramid, flipped.<br>
+    The camera picture stays on this device. The hand tracker downloads from jsDelivr and Google the first time.</p>
+</div>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+const cv = $('v'), ctx = cv.getContext('2d'), video = $('cam');
+
+// ---------- models: line segments in a roughly unit-radius space ----------
+const TAU = Math.PI * 2;
+const line = (out, pts) => { for (let i = 1; i < pts.length; i++) out.push([pts[i - 1], pts[i]]); };
+const ring = (out, r, at, n = 64) => line(out, Array.from({ length: n + 1 }, (_, i) => at(r, i / n * TAU)));
+
+function globe() {
+  const s = [];
+  const P = (lat, lon) => [Math.cos(lat) * Math.sin(lon), Math.sin(lat), Math.cos(lat) * Math.cos(lon)];
+  for (let la = -60; la <= 60; la += 20) line(s, Array.from({ length: 65 }, (_, i) => P(la * Math.PI / 180, i / 64 * TAU)));
+  for (let lo = 0; lo < 12; lo++) line(s, Array.from({ length: 33 }, (_, i) => P(-Math.PI / 2 + i / 32 * Math.PI, lo / 12 * TAU)));
+  ring(s, 1.35, (r, a) => [r * Math.cos(a), r * .25 * Math.sin(a), r * Math.sin(a)]);
+  return s;
+}
+function core() {
+  const s = [];
+  for (const [r, z] of [[1.2, 0], [1.05, .15], [1.05, -.15], [.55, .25], [.3, .35]]) ring(s, r, (r, a) => [r * Math.cos(a), r * Math.sin(a), z]);
+  for (let i = 0; i < 12; i++) {
+    const a = i / 12 * TAU, p = (r, z, d = 0) => [r * Math.cos(a + d), r * Math.sin(a + d), z];
+    line(s, [p(.55, .25), p(1.05, .15, -.09), p(1.05, .15, .09), p(.55, .25)]);
+    line(s, [p(1.05, .15), p(1.2, 0), p(1.05, -.15)]);
+  }
+  for (let i = 0; i < 3; i++) line(s, [[.3 * Math.cos(i / 3 * TAU), .3 * Math.sin(i / 3 * TAU), .35], [.3 * Math.cos((i + 1) / 3 * TAU), .3 * Math.sin((i + 1) / 3 * TAU), .35]]);
+  return s;
+}
+function helix() {
+  const s = [], P = (t, o) => [.55 * Math.cos(t * 3 * TAU + o), t * 2.6 - 1.3, .55 * Math.sin(t * 3 * TAU + o)];
+  for (const o of [0, Math.PI]) line(s, Array.from({ length: 121 }, (_, i) => P(i / 120, o)));
+  for (let i = 0; i <= 30; i++) s.push([P(i / 30, 0), P(i / 30, Math.PI)]);
+  return s;
+}
+function parseObj(text) {
+  const v = [], seen = new Set(), edges = [];
+  for (const row of text.split('\n')) {
+    const [kind, ...rest] = row.trim().split(/\s+/);
+    if (kind === 'v') v.push(rest.slice(0, 3).map(Number));
+    if (kind !== 'f' && kind !== 'l') continue;
+    const ids = rest.map(x => { const n = parseInt(x, 10); return n < 0 ? v.length + n : n - 1; });
+    for (let i = 0; i < ids.length; i++) {
+      if (kind === 'l' && i === ids.length - 1) break;
+      const a = ids[i], b = ids[(i + 1) % ids.length], key = a < b ? a + ',' + b : b + ',' + a;
+      if (!seen.has(key) && v[a] && v[b]) { seen.add(key); edges.push([a, b]); }
+    }
+  }
+  if (!edges.length) throw new Error('no edges');
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const p of v) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); }
+  const c = lo.map((x, k) => (x + hi[k]) / 2);
+  const scale = 2.4 / Math.max(...hi.map((x, k) => x - lo[k]));
+  if (!Number.isFinite(scale)) throw new Error('bad size');
+  const fit = v.map(p => p.map((x, k) => (x - c[k]) * scale));
+  const step = Math.ceil(edges.length / 6000); // keep big meshes smooth
+  return edges.filter((_, i) => i % step === 0).map(([a, b]) => [fit[a], fit[b]]);
+}
+const MODELS = { globe: globe(), core: core(), helix: helix() };
+
+// ---------- view state ----------
+const identity = () => [1, 0, 0, 0, 1, 0, 0, 0, 1];
+const mul = (a, b) => [0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => {
+  const r = i - i % 3, c = i % 3;
+  return a[r] * b[c] + a[r + 1] * b[c + 3] + a[r + 2] * b[c + 6];
+});
+const rotX = a => [1, 0, 0, 0, Math.cos(a), -Math.sin(a), 0, Math.sin(a), Math.cos(a)];
+const rotY = a => [Math.cos(a), 0, Math.sin(a), 0, 1, 0, -Math.sin(a), 0, Math.cos(a)];
+const rotZ = a => [Math.cos(a), -Math.sin(a), 0, Math.sin(a), Math.cos(a), 0, 0, 0, 1];
+
+let rot, zoom, spin;
+function reset() { rot = rotX(.35); zoom = 1; spin = { x: .004, y: 0 }; }
+reset();
+const turn = (dx, dy) => { rot = mul(mul(rotX(dy), rotY(dx)), rot); };
+const scaleBy = k => { zoom = Math.min(3, Math.max(.35, zoom * k)); };
+let held = false; // something is grabbing the model right now
+
+// ---------- drawing ----------
+function drawModel(size, yaw, rgb, zoom) {
+  const m = mul(rotY(yaw), rot), cam = 4.2, f = size * .34 * zoom * cam;
+  const project = p => {
+    const x = m[0] * p[0] + m[1] * p[1] + m[2] * p[2];
+    const y = m[3] * p[0] + m[4] * p[1] + m[5] * p[2];
+    const z = m[6] * p[0] + m[7] * p[1] + m[8] * p[2];
+    const d = Math.max(.6, cam - z);
+    return [x * f / d, -y * f / d, z];
+  };
+  // group by depth: near lines brighter and thicker
+  const bands = [new Path2D(), new Path2D(), new Path2D()];
+  for (const [a, b] of MODELS[$('model').value]) {
+    const p = project(a), q = project(b), z = (p[2] + q[2]) / 2;
+    const band = bands[z < -.35 ? 0 : z < .35 ? 1 : 2];
+    band.moveTo(p[0], p[1]); band.lineTo(q[0], q[1]);
+  }
+  bands.forEach((path, i) => {
+    ctx.strokeStyle = `rgba(${rgb},${.07 + i * .03})`; ctx.lineWidth = 5 + i * 2; ctx.stroke(path);
+    ctx.strokeStyle = `rgba(${rgb},${.3 + i * .32})`; ctx.lineWidth = 1 + i * .4; ctx.stroke(path);
+  });
+}
+
+function frame(now) {
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  readHands(now);
+  if (!held) {
+    turn(spin.x, spin.y);
+    spin.x += (.004 - spin.x) * .02; spin.y *= .94;
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h);
+  ctx.globalCompositeOperation = 'lighter';
+  const rgb = $('color').value, view = $('view').value;
+  if (view === 'screen') {
+    ctx.save(); ctx.translate(w / 2, h / 2);
+    drawModel(Math.min(w, h), 0, rgb, zoom);
+    ctx.restore();
+    drawHands(w, h, rgb);
+  } else {
+    // Four mirror images around an empty centre, one per face of the pyramid.
+    const s = Math.min(w, h), size = s * .28;
+    for (let k = 0; k < 4; k++) {
+      ctx.save();
+      ctx.translate(w / 2, h / 2);
+      ctx.rotate(k * Math.PI / 2);
+      ctx.translate(0, s * .31);
+      // A reflection flips the picture top to bottom, so draw it pre-flipped.
+      if (view === 'pyramid') ctx.scale(1, -1);
+      drawModel(size, k * Math.PI / 2, rgb, Math.min(zoom, 1.15)); // more would overlap
+      ctx.restore();
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+// ---------- mouse, touch, keys ----------
+const pointers = new Map();
+const spread = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); held = true; });
+cv.addEventListener('pointermove', e => {
+  const p = pointers.get(e.pointerId);
+  if (!p) return;
+  if (pointers.size === 1) {
+    const dx = (e.clientX - p.x) * .008, dy = (e.clientY - p.y) * .008;
+    turn(dx, dy); spin = { x: dx, y: dy };
+    p.x = e.clientX; p.y = e.clientY;
+  } else {
+    const before = spread();
+    p.x = e.clientX; p.y = e.clientY;
+    if (before > 0) scaleBy(spread() / before);
+  }
+});
+const release = e => { pointers.delete(e.pointerId); held = pointers.size > 0; };
+cv.addEventListener('pointerup', release);
+cv.addEventListener('pointercancel', release);
+cv.addEventListener('wheel', e => { e.preventDefault(); scaleBy(Math.exp(-e.deltaY * .001)); }, { passive: false });
+cv.addEventListener('keydown', e => {
+  const act = { ArrowLeft: () => turn(-.15, 0), ArrowRight: () => turn(.15, 0), ArrowUp: () => turn(0, -.15), ArrowDown: () => turn(0, .15), '+': () => scaleBy(1.1), '=': () => scaleBy(1.1), '-': () => scaleBy(1 / 1.1) }[e.key];
+  if (act) { e.preventDefault(); act(); }
+});
+
+// ---------- hand tracking ----------
+const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+let tracker = null, stream = null, hands = [], lastTime = -1, last = null, fistSince = 0, pinched = [], statusText = '';
+
+function say(state, rest) {
+  const text = state + '|' + rest;
+  if (text === statusText) return; // don't repeat to screen readers every frame
+  statusText = text;
+  const b = document.createElement('b'); b.textContent = state;
+  $('now').replaceChildren('Hands: ', b, '. ' + rest);
+}
+
+function stopHands() {
+  stream?.getTracks().forEach(t => t.stop());
+  stream = null; hands = []; last = null; held = false; fistSince = 0; pinched = [];
+  $('hands').textContent = 'Start hand control';
+}
+
+async function startHands() {
+  const button = $('hands');
+  button.disabled = true;
+  try {
+    say('starting', 'Allow the camera when the browser asks.');
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' } });
+    video.srcObject = stream;
+    await video.play();
+    if (!tracker) {
+      say('loading', 'Fetching the hand tracker.');
+      const { HandLandmarker, FilesetResolver } = await import(CDN + '/vision_bundle.mjs');
+      const files = await FilesetResolver.forVisionTasks(CDN + '/wasm');
+      const make = delegate => HandLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: MODEL_URL, delegate }, runningMode: 'VIDEO', numHands: 2 });
+      tracker = await make('GPU').catch(() => make('CPU'));
+    }
+    button.textContent = 'Stop hand control';
+    say('on', 'Show a hand to the camera.');
+  } catch (err) {
+    stopHands();
+    say('unavailable', err.name === 'NotAllowedError' ? 'Camera access was blocked. Allow it in the browser, then try again.'
+      : err.name === 'NotFoundError' ? 'No camera found. Drag still works.'
+      : 'Could not start: ' + err.message);
+  }
+  button.disabled = false;
+}
+
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+function readHands(now) {
+  if (!stream || !tracker || video.readyState < 2 || video.currentTime === lastTime) return;
+  lastTime = video.currentTime;
+  const found = tracker.detectForVideo(video, now).landmarks || [];
+  const aspect = video.videoWidth / video.videoHeight;
+  // mirror x so moving right moves right; units are camera-picture heights
+  hands = found.map(lm => lm.map(p => ({ x: (1 - p.x) * aspect, y: p.y })));
+  hands.sort((a, b) => a[0].x - b[0].x);
+
+  pinched = hands.map((h, i) => {
+    const size = dist(h[0], h[9]) || 1;
+    const fist = [8, 12, 16, 20].every(tip => dist(h[tip], h[0]) < size * 1.15);
+    const ratio = dist(h[4], h[8]) / size;
+    // wider release than grab, so a pinch doesn't flicker
+    const on = !fist && ratio < (pinched[i] ? .55 : .35);
+    h.fist = fist;
+    h.at = { x: (h[4].x + h[8].x) / 2, y: (h[4].y + h[8].y) / 2 };
+    return on;
+  });
+  const grabs = hands.filter((_, i) => pinched[i]).map(h => h.at);
+
+  if (grabs.length === 2) {
+    const [a, b] = grabs, d = dist(a, b), angle = Math.atan2(b.y - a.y, b.x - a.x);
+    if (last?.n === 2 && last.d > 0) {
+      scaleBy(d / last.d);
+      let turnBy = angle - last.angle;
+      turnBy = Math.atan2(Math.sin(turnBy), Math.cos(turnBy));
+      rot = mul(rotZ(-turnBy), rot);
+    }
+    last = { n: 2, d, angle }; spin = { x: 0, y: 0 };
+    say('zooming', 'Pull apart or push together. Twist to roll.');
+  } else if (grabs.length === 1) {
+    const p = grabs[0];
+    if (last?.n === 1) {
+      const dx = (p.x - last.x) * 5, dy = (p.y - last.y) * 5;
+      turn(dx, dy); spin = { x: dx * .5, y: dy * .5 };
+    } else spin = { x: 0, y: 0 };
+    last = { n: 1, x: p.x, y: p.y };
+    say('grabbing', 'Move to turn. Open your fingers to let go.');
+  } else {
+    last = null;
+    say('on', hands.length ? 'Pinch to grab.' : 'Show a hand to the camera.');
+  }
+  held = grabs.length > 0 || pointers.size > 0;
+
+  if (hands.length === 1 && hands[0].fist) {
+    if (!fistSince) fistSince = now;
+    else if (fistSince > 0 && now - fistSince > 1000) {
+      const sel = $('model');
+      sel.selectedIndex = (sel.selectedIndex + 1) % sel.options.length;
+      fistSince = -1; // once per fist
+    }
+  } else fistSince = 0;
+}
+
+// faint skeleton over the scene, so you can see what the camera sees
+function drawHands(w, h, rgb) {
+  if (!stream) return;
+  const aspect = video.videoWidth / video.videoHeight || 4 / 3;
+  const s = Math.max(w / aspect, h);
+  const P = p => [(p.x - aspect / 2) * s + w / 2, (p.y - .5) * s + h / 2];
+  ctx.lineWidth = 1.5;
+  hands.forEach((hand, i) => {
+    ctx.strokeStyle = `rgba(${rgb},.35)`;
+    ctx.beginPath();
+    for (const [a, b] of BONES) { ctx.moveTo(...P(hand[a])); ctx.lineTo(...P(hand[b])); }
+    ctx.stroke();
+    ctx.strokeStyle = ctx.fillStyle = `rgba(${rgb},.9)`;
+    ctx.beginPath(); ctx.arc(...P(hand.at), 11, 0, TAU);
+    pinched[i] ? ctx.fill() : ctx.stroke();
+  });
+}
+
+// ---------- controls ----------
+$('hands').addEventListener('click', () => {
+  if (stream) { stopHands(); say('off', 'Drag to turn, scroll or pinch to zoom.'); }
+  else startHands();
+});
+$('reset').addEventListener('click', reset);
+$('full').addEventListener('click', () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else $('stage').requestFullscreen?.();
+});
+$('obj').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    MODELS.custom = parseObj(await file.text());
+    let opt = $('model').querySelector('[value="custom"]');
+    if (!opt) { opt = new Option('', 'custom'); $('model').add(opt); }
+    opt.textContent = file.name.slice(0, 40);
+    $('model').value = 'custom';
+  } catch {
+    say(stream ? 'on' : 'off', 'That file has no 3D edges I can read. Try another .obj.');
+  }
+  e.target.value = '';
+});
+
+requestAnimationFrame(frame);
+</script>
