@@ -45,10 +45,13 @@ Rough total: US$300–550. Panels are most of it, about US$26–60 each.
 
 1. Measure a panel. If it is not 160 x 160 x 15 mm, edit `frame.scad`, and
    `HALF` and `WINDOW` in `cube.py`.
-2. Print the frame. Put the Pi and sensor inside, and take the cables out
-   through one edge of the bottom face (notch the panel ledge if needed).
-3. Stick each panel onto its ledge with foam tape. Leave the last one loose
-   until everything works.
+2. Print the frame.
+3. Mount the Pi and sensor on the back of the bottom panel, raised on foam tape
+   so nothing metal touches it.
+4. Stick the other five panels onto their ledges with foam tape.
+5. Connect every cable, then fit the bottom panel last. Take the cables out
+   through one of its edges (notch the ledge if needed). Leave it untaped until
+   everything works.
 
 A full-white cube could draw 24 A. `run.py` caps brightness at 40% (just under
 10 A), and line drawings use far less. Don't raise the cap without a bigger
